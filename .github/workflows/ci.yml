@@ -38,23 +38,28 @@ jobs:
       - name: Checkout repository code
         uses: actions/checkout@v4
 
-      # 2. Setup Python Environment and Verify Dependencies
+      # 2. Setup Python Environment and Install Dependencies
       - name: 2. Setup Python Environment
         uses: actions/setup-python@v5
         with:
           python-version: '3.x'
+
+      # NEW STEP ADDED HERE
+      - name: Install Python Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
       - name: Verify Python and dependencies
         run: |
           echo "Verifying Python and dependencies..."
           python3 --version
           pip3 --version
-          pip3 list | grep google-generativeai || echo "Gemini API not found"
+          pip3 list | grep google-generativeai || (echo "Gemini API not found" && exit 1)
 
       # 3. Run Application Tests (Intentionally Fails)
       - name: 3. Run Application Tests
         id: run_tests
-        # continue-on-error allows the workflow to proceed to the next step even if this one fails
         continue-on-error: true
         run: |
           echo "Running application tests..."
@@ -62,10 +67,8 @@ jobs:
 
       # 4. Run AI-Powered Failure Analysis
       - name: 4. AI-Powered Failure Analysis
-        # This step runs ONLY if the previous "run_tests" step failed
         if: steps.run_tests.outcome == 'failure'
         env:
-          # Make the API key from GitHub secrets available to the script
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           echo "========================================="
@@ -82,7 +85,6 @@ jobs:
 
           echo "Using build context summary for analysis..."
           
-          # Pipe a detailed summary from the build context into the analysis script
           cat << 'LOGEOF' | python3 analyze_logs.py --stdin '${{ env.PR_NUMBER }}' '${{ env.PR_TITLE }}' '${{ env.PR_AUTHOR }}' 2>&1
           ========================================
           BUILD FAILURE DETECTED
@@ -120,7 +122,6 @@ jobs:
           echo "FILE CREATION VERIFICATION"
           echo "========================================"
 
-          # Verify the analysis file was created and has content
           if [ -f "${ANALYSIS_OUTPUT_FILE}" ]; then
             FILE_SIZE=$(stat -c%s "${ANALYSIS_OUTPUT_FILE}" 2>/dev/null || stat -f%z "${ANALYSIS_OUTPUT_FILE}" 2>/dev/null || echo "0")
             if [ "${FILE_SIZE}" -gt 100 ]; then
@@ -139,7 +140,6 @@ jobs:
       
       # 5. Archive the AI Analysis File as an Artifact
       - name: 5. Archive AI Analysis Artifact
-        # This step also runs ONLY if the 'run_tests' step failed
         if: steps.run_tests.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
@@ -148,13 +148,11 @@ jobs:
 
       # 6. Report the Final Status of the Build
       - name: 6. Report Final Status
-        # This step ALWAYS runs, regardless of success or failure
         if: always()
         run: |
           if [ "${{ steps.run_tests.outcome }}" == "success" ]; then
             echo "Build completed successfully!"
           else
             echo "Build failed as expected. Check logs for AI analysis."
-            # This final command explicitly fails the job to ensure the PR shows a red checkmark
             exit 1
           fi
