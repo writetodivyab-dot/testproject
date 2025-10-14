@@ -21,7 +21,7 @@ jobs:
     # Configure the runner (virtual machine) to use
     runs-on: ubuntu-latest
 
-    # ADD THIS BLOCK TO GRANT WRITE PERMISSIONS
+    # Grant write permissions for the GITHUB_TOKEN to post comments
     permissions:
       pull-requests: write
 
@@ -60,13 +60,13 @@ jobs:
           pip3 --version
           pip3 list | grep google-generativeai || (echo "Gemini API not found" && exit 1)
 
-      # 3. Run Application Tests (Intentionally Fails)
+      # 3. Run Application Tests (using the repo-level environment variable)
       - name: 3. Run Application Tests
         id: run_tests
         continue-on-error: true
         run: |
-          echo "Running application tests..."
-          python3 failing_script.py
+          echo "Running API integration tests..."
+          python3 -m unittest test_api_client.py
 
       # 4. Run AI-Powered Failure Analysis
       - name: 4. AI-Powered Failure Analysis
@@ -99,7 +99,7 @@ jobs:
           Workspace: ${{ github.workspace }}
 
           FAILURE STAGE: Run Tests
-          The build failed during the test execution stage when running failing_script.py
+          The build failed during the test execution stage when running the API integration test.
           ========================================
           LOGEOF
 
