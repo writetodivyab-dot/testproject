@@ -1,8 +1,7 @@
-# .github/workflows/ci-analysis.yml
-
+# This is the name of your workflow, which will be displayed on the Actions tab
 name: CI Pipeline with AI Analysis
 
-# This workflow is triggered on pushes and pull requests to the main branch
+# Configure the trigger: runs on pushes and PRs to the main branch
 on:
   push:
     branches: [ main ]
@@ -11,34 +10,35 @@ on:
 
 # Environment variables available to all steps in the job
 env:
-  # Set up PR info, similar to the Jenkins environment block
   PR_NUMBER: ${{ github.event.pull_request.number || github.event.number }}
   PR_TITLE: ${{ github.event.pull_request.title || 'Direct Build' }}
   PR_AUTHOR: ${{ github.event.pull_request.user.login || 'N/A' }}
   BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
 
+# Define the jobs that the workflow will run
 jobs:
   build-and-analyze:
-    # Use the latest version of Ubuntu for our runner
+    # Configure the runner (virtual machine) to use
     runs-on: ubuntu-latest
 
+    # A job is a sequence of steps
     steps:
-      # [cite_start]Corresponds to the 'Checkout' stage [cite: 2]
+      # 1. Print Build Info & Checkout Code
       - name: 1. Build Information & Checkout
         run: |
-          [cite_start]echo "=========================================" [cite: 4]
+          echo "========================================="
           echo "BUILD INFORMATION"
           echo "========================================="
-          [cite_start]echo "PR Number: ${{ env.PR_NUMBER }}" [cite: 3]
-          [cite_start]echo "PR Title: ${{ env.PR_TITLE }}" [cite: 3]
-          [cite_start]echo "PR Author: ${{ env.PR_AUTHOR }}" [cite: 3]
-          [cite_start]echo "Branch: ${{ env.BRANCH_NAME }}" [cite: 3]
-          [cite_start]echo "=========================================" [cite: 4]
-      
+          echo "PR Number: ${{ env.PR_NUMBER }}"
+          echo "PR Title: ${{ env.PR_TITLE }}"
+          echo "PR Author: ${{ env.PR_AUTHOR }}"
+          echo "Branch: ${{ env.BRANCH_NAME }}"
+          echo "========================================="
+
       - name: Checkout repository code
         uses: actions/checkout@v4
 
-      # Corresponds to the 'Environment Setup' stage
+      # 2. Setup Python Environment and Verify Dependencies
       - name: 2. Setup Python Environment
         uses: actions/setup-python@v5
         with:
@@ -46,49 +46,43 @@ jobs:
 
       - name: Verify Python and dependencies
         run: |
-          [cite_start]echo "Verifying Python and dependencies..." [cite: 5]
+          echo "Verifying Python and dependencies..."
           python3 --version
           pip3 --version
-          [cite_start]pip3 list | grep google-generativeai || echo "Gemini API not found" [cite: 6]
+          pip3 list | grep google-generativeai || echo "Gemini API not found"
 
-      # Corresponds to the 'Run Tests' stage
-      - name: 3. Run Application Tests (Intentionally Fails)
+      # 3. Run Application Tests (Intentionally Fails)
+      - name: 3. Run Application Tests
         id: run_tests
-        # 'continue-on-error' is like a try/catch block. It lets the workflow
-        # proceed to the analysis step even if this step fails.
+        # continue-on-error allows the workflow to proceed to the next step even if this one fails
         continue-on-error: true
         run: |
-          [cite_start]echo "Running application tests..." [cite: 7]
-          [cite_start]python3 failing_script.py [cite: 7]
+          echo "Running application tests..."
+          python3 failing_script.py
 
-      # [cite_start]Corresponds to the 'post { failure }' block [cite: 10]
+      # 4. Run AI-Powered Failure Analysis
       - name: 4. AI-Powered Failure Analysis
-        # This step runs ONLY if the previous "Run Tests" step failed
+        # This step runs ONLY if the previous "run_tests" step failed
         if: steps.run_tests.outcome == 'failure'
         env:
-          # [cite_start]Pass the Gemini API key from secrets to the script's environment [cite: 13]
+          # Make the API key from GitHub secrets available to the script
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           echo "========================================="
           echo "AI-POWERED FAILURE ANALYSIS STARTING"
           echo "========================================="
-
-          # [cite_start]Create analysis file path [cite: 11]
+          
           safePrNumber=$(echo "${{ env.PR_NUMBER }}" | sed 's/[/\\]/_/g')
           analysisFile="ai_analysis_pr_${safePrNumber}.txt"
-          [cite_start]export ANALYSIS_OUTPUT_FILE="${{ github.workspace }}/${analysisFile}" [cite: 14]
+          export ANALYSIS_OUTPUT_FILE="${{ github.workspace }}/${analysisFile}"
           
-          [cite_start]echo "Analyzing build logs with Gemini AI..." [cite: 12]
-          echo "Workspace: ${{ github.workspace }}"
+          echo "Analyzing build logs with Gemini AI..."
           echo "Debug: Output file will be: ${ANALYSIS_OUTPUT_FILE}"
           echo "Debug: Gemini API Key is: ${GEMINI_API_KEY:+SET}"
 
-          # In GitHub Actions, fetching live logs is complex. We use the fallback summary
-          # [cite_start]from your Jenkinsfile as the primary analysis source. [cite: 21]
-          echo "⚠️  Using build context summary for analysis"
+          echo "Using build context summary for analysis..."
           
-          # [cite_start]Create a detailed summary from the current build context [cite: 22]
-          # [cite_start]and pipe it to the analysis script [cite: 23]
+          # Pipe a detailed summary from the build context into the analysis script
           cat << 'LOGEOF' | python3 analyze_logs.py --stdin '${{ env.PR_NUMBER }}' '${{ env.PR_TITLE }}' '${{ env.PR_AUTHOR }}' 2>&1
           ========================================
           BUILD FAILURE DETECTED
@@ -102,8 +96,8 @@ jobs:
           FAILURE STAGE: Run Tests
           The build failed during the test execution stage when running failing_script.py
 
-          [cite_start]This is an intentional failure for demonstration purposes. [cite: 24]
-          [cite_start]The test script simulates various types of common build failures including: [cite: 24]
+          This is an intentional failure for demonstration purposes.
+          The test script simulates various types of common build failures including:
           - Database connection errors
           - Missing Python dependencies
           - Test assertion failures
@@ -111,60 +105,56 @@ jobs:
           - API timeout errors
 
           For the full error details and stack trace, please review the console output above.
-          [cite_start]NEXT STEPS: [cite: 25]
+          NEXT STEPS:
           1. Review the specific error message in the console output
           2. Check the error type and location
           3. Apply the suggested fix based on the error type
           4. Re-run the build to verify the fix
-          
           ========================================
           LOGEOF
-          
-          [cite_start]echo "Python exit code: $?" [cite: 26]
+
+          echo "Python exit code: $?"
           echo ""
 
           echo "========================================"
           echo "FILE CREATION VERIFICATION"
-          [cite_start]echo "========================================" [cite: 27]
+          echo "========================================"
 
-          # [cite_start]Verify file was created and has content [cite: 28]
+          # Verify the analysis file was created and has content
           if [ -f "${ANALYSIS_OUTPUT_FILE}" ]; then
             FILE_SIZE=$(stat -c%s "${ANALYSIS_OUTPUT_FILE}" 2>/dev/null || stat -f%z "${ANALYSIS_OUTPUT_FILE}" 2>/dev/null || echo "0")
-            [cite_start]if [ "${FILE_SIZE}" -gt 100 ]; then [cite: 30]
-              [cite_start]echo "✅ Analysis file created successfully!" [cite: 30]
-              [cite_start]ls -lh "${ANALYSIS_OUTPUT_FILE}" [cite: 31]
+            if [ "${FILE_SIZE}" -gt 100 ]; then
+              echo "✅ Analysis file created successfully!"
+              ls -lh "${ANALYSIS_OUTPUT_FILE}"
               echo ""
               echo "File preview (first 30 lines):"
-              [cite_start]head -30 "${ANALYSIS_OUTPUT_FILE}" [cite: 32]
+              head -30 "${ANALYSIS_OUTPUT_FILE}"
             else
               echo "⚠️  File exists but is too small (${FILE_SIZE} bytes)"
-              [cite_start]echo "File contents:" [cite: 33]
-              [cite_start]cat "${ANALYSIS_OUTPUT_FILE}" [cite: 33]
+              cat "${ANALYSIS_OUTPUT_FILE}"
             fi
           else
-            [cite_start]echo "❌ Analysis file was NOT created at: ${ANALYSIS_OUTPUT_FILE}" [cite: 34]
-            echo ""
-            echo "Checking for any analysis files in workspace:"
-            [cite_start]find '${{ github.workspace }}' -name '*analysis*' -type f -ls 2>/dev/null || echo "No analysis files found" [cite: 36]
+            echo "❌ Analysis file was NOT created at: ${ANALYSIS_OUTPUT_FILE}"
           fi
       
-      # [cite_start]Corresponds to 'archiveArtifacts' [cite: 38]
+      # 5. Archive the AI Analysis File as an Artifact
       - name: 5. Archive AI Analysis Artifact
-        # This step also runs ONLY if the 'Run Tests' step failed
+        # This step also runs ONLY if the 'run_tests' step failed
         if: steps.run_tests.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: ai-failure-analysis
-          # The path uses a wildcard to find the generated file
           path: ${{ github.workspace }}/ai_analysis_pr_*.txt
 
-      # [cite_start]Corresponds to 'post { success }' [cite: 40] [cite_start]and 'post { always }' [cite: 41]
+      # 6. Report the Final Status of the Build
       - name: 6. Report Final Status
         # This step ALWAYS runs, regardless of success or failure
         if: always()
         run: |
           if [ "${{ steps.run_tests.outcome }}" == "success" ]; then
-            [cite_start]echo "Build completed successfully!" [cite: 40]
+            echo "Build completed successfully!"
           else
-            [cite_start]echo "Build finished. Check console output for AI analysis results." [cite: 41]
+            echo "Build failed as expected. Check logs for AI analysis."
+            # This final command explicitly fails the job to ensure the PR shows a red checkmark
+            exit 1
           fi
